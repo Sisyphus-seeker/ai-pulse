@@ -16,7 +16,26 @@
 </p>
 
 <p align="center">
-  <a href="./README.md">简体中文</a> | <b>English</b> | <a href="./CHANGELOG.md">Changelog</a>
+  <a href="./README.md">简体中文</a> | <b>English</b> | <a href="./CHANGELOG.md">Changelog</a> | <a href="https://github.com/Sisyphus-seeker/ai-pulse/releases">Download</a>
+</p>
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="./docs/screenshots/floating-bar-compact.png" width="380" alt="AI Pulse Floating Signal Bar" /><br/>
+  <sub>Always-on-top Floating Signal Bar (no focus stealing, draggable, edge auto-collapse)</sub>
+</p>
+
+<p align="center">
+  <img src="./docs/screenshots/floating-bar-expanded.png" width="380" alt="AI Pulse Expanded Sessions" /><br/>
+  <sub>Expandable live session list with Click-to-Focus window switching</sub>
+</p>
+
+<p align="center">
+  <img src="./docs/screenshots/settings-integrations.png" width="840" alt="AI Pulse Tool Integrations Hub" /><br/>
+  <sub>Unified dark Settings & Tool Integrations Hub (one-click Connect All + automatic backup/restore)</sub>
 </p>
 
 ---

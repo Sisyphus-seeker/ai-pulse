@@ -17,7 +17,26 @@
 </p>
 
 <p align="center">
-  <b>简体中文</b> | <a href="./README_EN.md">English</a> | <a href="./CHANGELOG.md">更新日志</a>
+  <b>简体中文</b> | <a href="./README_EN.md">English</a> | <a href="./CHANGELOG.md">更新日志</a> | <a href="https://github.com/Sisyphus-seeker/ai-pulse/releases">下载安装包</a>
+</p>
+
+---
+
+## 界面预览
+
+<p align="center">
+  <img src="./docs/screenshots/floating-bar-compact.png" width="380" alt="AI Pulse 悬浮状态条" /><br/>
+  <sub>顶部常驻悬浮状态条（置顶不抢焦点，支持自由拖拽与贴边收起）</sub>
+</p>
+
+<p align="center">
+  <img src="./docs/screenshots/floating-bar-expanded.png" width="380" alt="AI Pulse 展开活跃会话" /><br/>
+  <sub>展开查看所有活跃 AI 会话，点击条目一键跳回原窗口</sub>
+</p>
+
+<p align="center">
+  <img src="./docs/screenshots/settings-integrations.png" width="840" alt="AI Pulse 工具接入管理" /><br/>
+  <sub>一体化深色设置与工具接入中心（支持 8 款主流 AI 工具一键全部接入与备份恢复）</sub>
 </p>
 
 ---
@@ -55,9 +74,9 @@
 
 ## 安装与使用
 
-1. 前往 **Releases** 下载 `AI-Pulse-v*-windows-x64-setup.exe`（安装包）或 `portable.zip`（便携版）。
-2. 启动后屏幕顶部出现悬浮条，点击右上角齿轮（或左键点击托盘图标）进入 **一键接入中心**。
-3. 点击你使用的 AI 工具的 **「一键接入」**，重启对应 AI 客户端一次即可生效。
+1. 前往 [GitHub Releases](https://github.com/Sisyphus-seeker/ai-pulse/releases) 下载 `AI-Pulse-v*-windows-x64-setup.exe`（NSIS 安装包）或 `portable.zip`（免安装便携版）。
+2. 启动后屏幕顶部出现悬浮条，点击右上角齿轮（或左键点击托盘图标）进入 **工具接入** 页面。
+3. 点击右上角 **「一键全部接入」**（或逐个点击「接入」），重启对应 AI 客户端一次即可生效。
 
 ---
 
