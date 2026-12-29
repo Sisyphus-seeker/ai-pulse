@@ -34,6 +34,8 @@ export const api = {
     }),
   setBarExpanded: (expanded: boolean, itemCount: number, compact = false) =>
     invoke<void>("set_bar_expanded", { expanded, itemCount, compact }),
+  setBarEdgeHidden: (hidden: boolean) =>
+    invoke<void>("set_bar_edge_hidden", { hidden }),
   resetBarPosition: () => invoke<AppSnapshot>("reset_bar_position"),
   openSettingsWindow: () => invoke<void>("open_settings_window"),
   hideBarWindow: () => invoke<void>("hide_bar_window"),

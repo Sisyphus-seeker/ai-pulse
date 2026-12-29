@@ -1,3 +1,4 @@
+mod bar_dock;
 mod hook_cli;
 mod integrations;
 mod models;
@@ -7,6 +8,7 @@ mod state;
 mod tray;
 mod win32;
 
+use bar_dock::BarDockController;
 use models::{
     AppSettings, AppSnapshot, IncomingEvent, IntegrationStatus, RemotePushConfig, SessionStatus,
     ToolKind,
@@ -27,14 +29,22 @@ fn get_snapshot(state: State<'_, SharedState>) -> AppSnapshot {
 fn update_settings(
     app: AppHandle,
     state: State<'_, SharedState>,
+    dock: State<'_, BarDockController>,
     settings: AppSettings,
 ) -> AppSnapshot {
     let corner = settings.toast_corner.clone();
-    let snap = state.update_settings(&app, settings);
+    let edge_enabled = settings.bar_edge_snap_hide;
+    let _ = state.update_settings(&app, settings);
     if let Some(toast) = app.get_webview_window("toast") {
         position_toast_window(&app, &toast, &corner);
     }
-    snap
+    if !edge_enabled {
+        dock.set_edge_hidden(&app, &state, false);
+        state.set_snapped_edge(&app, "none");
+    } else {
+        dock.snap_if_near_edge(&app, &state);
+    }
+    state.snapshot()
 }
 
 #[tauri::command]
@@ -74,7 +84,16 @@ fn focus_session(
 }
 
 #[tauri::command]
-fn set_bar_expanded(app: AppHandle, expanded: bool, item_count: usize, compact: Option<bool>) {
+fn set_bar_expanded(
+    app: AppHandle,
+    dock: State<'_, BarDockController>,
+    expanded: bool,
+    item_count: usize,
+    compact: Option<bool>,
+) {
+    if dock.is_hidden() {
+        return;
+    }
     if let Some(win) = app.get_webview_window("bar") {
         let scale = win
             .current_monitor()
@@ -91,6 +110,7 @@ fn set_bar_expanded(app: AppHandle, expanded: bool, item_count: usize, compact: 
         } else {
             (368.0, 52.0)
         };
+        dock.mark_programmatic_briefly();
         let _ = win.set_size(PhysicalSize::new(
             (logical_w * scale) as u32,
             (logical_h * scale) as u32,
@@ -99,9 +119,26 @@ fn set_bar_expanded(app: AppHandle, expanded: bool, item_count: usize, compact: 
 }
 
 #[tauri::command]
-fn reset_bar_position(app: AppHandle, state: State<'_, SharedState>) -> AppSnapshot {
+fn set_bar_edge_hidden(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    dock: State<'_, BarDockController>,
+    hidden: bool,
+) {
+    dock.set_edge_hidden(&app, &state, hidden);
+}
+
+#[tauri::command]
+fn reset_bar_position(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    dock: State<'_, BarDockController>,
+) -> AppSnapshot {
+    dock.set_edge_hidden(&app, &state, false);
     if let Some(bar) = app.get_webview_window("bar") {
+        dock.mark_programmatic_briefly();
         position_bar_top_center(&bar);
+        dock.init_anchor(&bar);
     }
     state.clear_bar_position(&app)
 }
@@ -214,6 +251,7 @@ fn position_bar_initial(win: &tauri::WebviewWindow, saved_x: Option<i32>, saved_
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let shared_state = SharedState::new();
+    let dock_ctrl = BarDockController::new();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -224,6 +262,7 @@ pub fn run() {
             }
         }))
         .manage(shared_state.clone())
+        .manage(dock_ctrl.clone())
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
             update_settings,
@@ -232,6 +271,7 @@ pub fn run() {
             clear_history,
             focus_session,
             set_bar_expanded,
+            set_bar_edge_hidden,
             reset_bar_position,
             open_settings_window,
             hide_bar_window,
@@ -253,16 +293,22 @@ pub fn run() {
             if let Some(bar) = app.get_webview_window("bar") {
                 let _ = bar.set_shadow(false);
                 position_bar_initial(&bar, init_settings.bar_x, init_settings.bar_y);
+                dock_ctrl.init_anchor(&bar);
                 win32::mark_no_activate_toolwindow(&bar);
                 if init_settings.bar_visible {
                     win32::show_without_focus(&bar);
                 } else {
                     let _ = bar.hide();
                 }
+                if init_settings.bar_edge_snap_hide {
+                    dock_ctrl.snap_if_near_edge(&handle, &shared_state);
+                }
                 let st = shared_state.clone();
+                let dc = dock_ctrl.clone();
+                let app_h = handle.clone();
                 bar.on_window_event(move |event| {
                     if let WindowEvent::Moved(pos) = event {
-                        st.save_bar_position(pos.x, pos.y);
+                        dc.on_bar_moved(app_h.clone(), st.clone(), *pos);
                     }
                 });
             }

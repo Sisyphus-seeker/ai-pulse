@@ -20,6 +20,7 @@ struct InnerState {
     settings: AppSettings,
     active_port: u16,
     server_online: bool,
+    snapped_edge: String,
 }
 
 #[derive(Clone)]
@@ -36,6 +37,7 @@ impl SharedState {
                 settings,
                 active_port,
                 server_online: false,
+                snapped_edge: "none".into(),
                 ..Default::default()
             })),
         }
@@ -74,11 +76,31 @@ impl SharedState {
         }
     }
 
+    pub fn set_snapped_edge(&self, app: &AppHandle, edge: &str) {
+        let maybe_snap = {
+            let mut guard = self.inner.lock().unwrap();
+            if guard.snapped_edge != edge {
+                guard.snapped_edge = edge.to_string();
+                Some(build_snapshot(&guard))
+            } else {
+                None
+            }
+        };
+        if let Some(snap) = maybe_snap {
+            self.broadcast(app, &snap);
+        }
+    }
+
+    pub fn snapped_edge(&self) -> String {
+        self.inner.lock().unwrap().snapped_edge.clone()
+    }
+
     pub fn clear_bar_position(&self, app: &AppHandle) -> AppSnapshot {
         let snap = {
             let mut guard = self.inner.lock().unwrap();
             guard.settings.bar_x = None;
             guard.settings.bar_y = None;
+            guard.snapped_edge = "none".into();
             save_settings(&guard.settings);
             build_snapshot(&guard)
         };
@@ -403,6 +425,11 @@ fn build_snapshot(guard: &InnerState) -> AppSnapshot {
             guard.settings.port
         },
         server_online: guard.server_online,
+        snapped_edge: if guard.snapped_edge.is_empty() {
+            "none".into()
+        } else {
+            guard.snapped_edge.clone()
+        },
     }
 }
 

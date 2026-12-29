@@ -184,6 +184,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub bar_auto_hide: bool,
     #[serde(default)]
+    pub bar_edge_snap_hide: bool,
+    #[serde(default)]
     pub bar_x: Option<i32>,
     #[serde(default)]
     pub bar_y: Option<i32>,
@@ -217,6 +219,7 @@ impl Default for AppSettings {
             toast_corner: default_toast_corner(),
             notify_only_waiting: false,
             bar_auto_hide: false,
+            bar_edge_snap_hide: false,
             bar_x: None,
             bar_y: None,
             language: default_language(),
@@ -245,4 +248,5 @@ pub struct AppSnapshot {
     pub overall_status: SessionStatus,
     pub server_port: u16,
     pub server_online: bool,
+    pub snapped_edge: String,
 }

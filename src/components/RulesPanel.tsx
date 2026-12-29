@@ -62,8 +62,14 @@ export function RulesPanel({
             onChange: (v: boolean) => onPatch({ suppress_when_focused: v }),
           },
           {
-            title: "悬浮条贴边自动收起",
-            desc: "空闲或运行中自动收成极简细条，鼠标移入展开（待确认时自动弹出）",
+            title: "灵动岛贴边吸附隐藏",
+            desc: "拖到屏幕上 / 左 / 右边缘自动吸附并隐藏为极窄状态光带，鼠标移入或有紧急提醒自动滑出",
+            checked: settings.bar_edge_snap_hide,
+            onChange: (v: boolean) => onPatch({ bar_edge_snap_hide: v }),
+          },
+          {
+            title: "空闲时自动变窄",
+            desc: "未吸附贴边时，空闲/运行中自动收成细胶囊，鼠标移入恢复完整高度",
             checked: settings.bar_auto_hide,
             onChange: (v: boolean) => onPatch({ bar_auto_hide: v }),
           },

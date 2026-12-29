@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BellOff, ChevronDown, ChevronUp, ExternalLink, Settings, X } from "lucide-react";
 import { api } from "../lib/api";
 import { getText, statusLabel } from "../lib/i18n";
@@ -9,6 +9,8 @@ export function FloatingBarApp() {
   const [snap, setSnap] = useState<AppSnapshot | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const [edgeHidden, setEdgeHidden] = useState(false);
+  const hideTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     api.getSnapshot().then(setSnap).catch(() => {});
@@ -22,12 +24,43 @@ export function FloatingBarApp() {
   const overall = snap?.overall_status ?? "idle";
   const meta = STATUS_META[overall];
   const autoHide = Boolean(snap?.settings.bar_auto_hide);
-  const isCompact =
-    autoHide && !expanded && !hovered && overall !== "waiting_input" && overall !== "error";
+  const edgeSnapEnabled = Boolean(snap?.settings.bar_edge_snap_hide);
+  const snappedEdge = snap?.snapped_edge ?? "none";
+  const isUrgent = overall === "waiting_input" || overall === "error";
+
+  const shouldEdgeHide =
+    edgeSnapEnabled && snappedEdge !== "none" && !hovered && !expanded && !isUrgent;
 
   useEffect(() => {
-    api.setBarExpanded(expanded, sessions.length, isCompact).catch(() => {});
-  }, [expanded, sessions.length, isCompact]);
+    if (hideTimerRef.current) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    if (shouldEdgeHide) {
+      hideTimerRef.current = window.setTimeout(() => {
+        setEdgeHidden(true);
+        api.setBarEdgeHidden(true).catch(() => {});
+      }, 450);
+    } else if (edgeHidden) {
+      setEdgeHidden(false);
+      api.setBarEdgeHidden(false).catch(() => {});
+    }
+    return () => {
+      if (hideTimerRef.current) {
+        window.clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+    };
+  }, [shouldEdgeHide, edgeHidden]);
+
+  const isCompact =
+    !edgeHidden && autoHide && !expanded && !hovered && !isUrgent;
+
+  useEffect(() => {
+    if (!edgeHidden) {
+      api.setBarExpanded(expanded, sessions.length, isCompact).catch(() => {});
+    }
+  }, [expanded, sessions.length, isCompact, edgeHidden]);
 
   const lang = snap?.settings.language;
   const t = getText(lang);
@@ -55,6 +88,35 @@ export function FloatingBarApp() {
       sessionKey: s.key,
     });
   };
+
+  if (edgeHidden) {
+    const isTop = snappedEdge === "top";
+    const isLeft = snappedEdge === "left";
+    const shellCls = isTop
+      ? "h-full w-full items-start justify-center"
+      : isLeft
+      ? "h-full w-full items-center justify-start"
+      : "h-full w-full items-center justify-end";
+    const pillCls = isTop
+      ? "h-[6px] w-full rounded-b-full border-x border-b border-white/25 bg-slate-950/90 flex items-center justify-center"
+      : isLeft
+      ? "w-[6px] h-full rounded-r-full border-y border-r border-white/25 bg-slate-950/90 flex items-center justify-center"
+      : "w-[6px] h-full rounded-l-full border-y border-l border-white/25 bg-slate-950/90 flex items-center justify-center";
+    const glowCls = isTop
+      ? `h-[3px] w-12 rounded-full ${meta.dot}`
+      : `w-[3px] h-10 rounded-full ${meta.dot}`;
+    return (
+      <div
+        onMouseEnter={() => setHovered(true)}
+        className={`flex cursor-pointer bg-transparent ${shellCls}`}
+        title={summary}
+      >
+        <div className={pillCls}>
+          <span className={glowCls} />
+        </div>
+      </div>
+    );
+  }
 
   if (isCompact) {
     return (

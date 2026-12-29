@@ -70,6 +70,7 @@ export interface AppSettings {
   toast_corner: "bottom_right" | "top_right" | "bottom_left" | string;
   notify_only_waiting: boolean;
   bar_auto_hide: boolean;
+  bar_edge_snap_hide: boolean;
   bar_x?: number | null;
   bar_y?: number | null;
   language: "zh-CN" | "en-US" | string;
@@ -94,6 +95,7 @@ export interface AppSnapshot {
   overall_status: SessionStatus;
   server_port: number;
   server_online: boolean;
+  snapped_edge: "none" | "top" | "left" | "right" | string;
 }
 
 export interface IncomingEvent {
