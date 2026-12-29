@@ -1,0 +1,36 @@
+name: Bug Report / 问题反馈
+description: 报告功能异常、界面显示问题或切窗/通知失效
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: AI Pulse 版本
+      placeholder: "例如 v0.3.0"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Windows 版本与缩放比例
+      placeholder: "例如 Windows 11 24H2 / 150%"
+    validations:
+      required: true
+  - type: input
+    id: tool
+    attributes:
+      label: 涉及的 AI 工具（如适用）
+      placeholder: "例如 Codex / Antigravity / WorkBuddy / DeepSeek Harness"
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述与复现步骤
+      placeholder: 请描述你遇到了什么问题，以及如何复现。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为 / 截图补充
+      placeholder: 可直接粘贴截图说明。

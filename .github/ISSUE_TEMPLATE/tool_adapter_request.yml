@@ -1,0 +1,22 @@
+name: New AI Tool Adapter / 申请适配新 AI 工具
+description: 希望 AI Pulse 支持一键接入某款新的 AI 编程或桌面工具
+title: "[Adapter]: "
+labels: ["enhancement", "adapter"]
+body:
+  - type: input
+    id: tool_name
+    attributes:
+      label: AI 工具名称与官网/仓库链接
+      placeholder: "例如 Windsurf / Trae / Kiro / Cline"
+    validations:
+      required: true
+  - type: textarea
+    id: hook_info
+    attributes:
+      label: 该工具的 Hook / 插件 / 日志路径（如果知道）
+      placeholder: "例如配置文件路径、支持的生命周期事件（Stop / Notification / PermissionRequest）等"
+  - type: textarea
+    id: notes
+    attributes:
+      label: 补充说明
+      placeholder: 你最希望在哪些节点收到桌面提醒？

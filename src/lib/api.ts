@@ -1,0 +1,60 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type {
+  AppSettings,
+  AppSnapshot,
+  IncomingEvent,
+  IntegrationStatus,
+  RemotePushConfig,
+  ToastAlert,
+} from "../types/events";
+
+export const api = {
+  getSnapshot: () => invoke<AppSnapshot>("get_snapshot"),
+  updateSettings: (settings: AppSettings) =>
+    invoke<AppSnapshot>("update_settings", { settings }),
+  dismissToast: (toastId: string) =>
+    invoke<AppSnapshot>("dismiss_toast", { toastId }),
+  clearSession: (sessionKey: string) =>
+    invoke<AppSnapshot>("clear_session", { sessionKey }),
+  clearHistory: () => invoke<AppSnapshot>("clear_history"),
+  focusSession: (params: {
+    tool: string;
+    cwd?: string | null;
+    pid?: number | null;
+    windowHint?: string | null;
+    sessionKey?: string | null;
+  }) =>
+    invoke<boolean>("focus_session", {
+      tool: params.tool,
+      cwd: params.cwd ?? null,
+      pid: params.pid ?? null,
+      windowHint: params.windowHint ?? null,
+      sessionKey: params.sessionKey ?? null,
+    }),
+  setBarExpanded: (expanded: boolean, itemCount: number, compact = false) =>
+    invoke<void>("set_bar_expanded", { expanded, itemCount, compact }),
+  resetBarPosition: () => invoke<AppSnapshot>("reset_bar_position"),
+  openSettingsWindow: () => invoke<void>("open_settings_window"),
+  hideBarWindow: () => invoke<void>("hide_bar_window"),
+  simulateEvent: (event: IncomingEvent) =>
+    invoke<AppSnapshot>("simulate_event", { event }),
+  listIntegrations: () => invoke<IntegrationStatus[]>("list_integrations"),
+  installIntegration: (id: string) =>
+    invoke<IntegrationStatus[]>("install_integration", { id }),
+  uninstallIntegration: (id: string) =>
+    invoke<IntegrationStatus[]>("uninstall_integration", { id }),
+  restoreBackup: (id: string) =>
+    invoke<IntegrationStatus[]>("restore_backup", { id }),
+  installAllDetected: () =>
+    invoke<IntegrationStatus[]>("install_all_detected"),
+  getAutostart: () => invoke<boolean>("get_autostart"),
+  setAutostart: (enabled: boolean) =>
+    invoke<boolean>("set_autostart", { enabled }),
+  testRemotePush: (config: RemotePushConfig) =>
+    invoke<string>("test_remote_push", { config }),
+  onState: (cb: (snap: AppSnapshot) => void): Promise<UnlistenFn> =>
+    listen<AppSnapshot>("ai-pulse:state", (ev) => cb(ev.payload)),
+  onToast: (cb: (toast: ToastAlert) => void): Promise<UnlistenFn> =>
+    listen<ToastAlert>("ai-pulse:toast", (ev) => cb(ev.payload)),
+};

@@ -1,0 +1,35 @@
+name: CI Check
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  check-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install dependencies and build frontend
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Check Rust binaries (ai-pulse & ai-pulse-hook)
+        run: cargo check --manifest-path src-tauri/Cargo.toml --bins

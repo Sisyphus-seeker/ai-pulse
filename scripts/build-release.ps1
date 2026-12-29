@@ -1,0 +1,34 @@
+$ErrorActionPreference = "Stop"
+$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+$outDir = "dist-release"
+
+Write-Host "==> 1/4 Stopping running AI Pulse..." -ForegroundColor Cyan
+Get-Process -Name "ai-pulse" -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Milliseconds 400
+
+Write-Host "==> 2/4 Building native hook binary (ai-pulse-hook.exe)..." -ForegroundColor Cyan
+cargo build --release --manifest-path src-tauri/Cargo.toml --bin ai-pulse-hook
+
+Write-Host "==> 3/4 Building Tauri NSIS Installer..." -ForegroundColor Cyan
+npx tauri build
+
+Write-Host "==> 4/4 Packaging Portable ZIP & SHA256SUMS.txt..." -ForegroundColor Cyan
+if (Test-Path $outDir) { Remove-Item $outDir -Recurse -Force }
+New-Item -ItemType Directory -Force -Path "$outDir/portable" | Out-Null
+
+Copy-Item "src-tauri/target/release/ai-pulse.exe" "$outDir/portable/"
+Copy-Item "src-tauri/target/release/ai-pulse-hook.exe" "$outDir/portable/"
+Compress-Archive -Path "$outDir/portable/*" -DestinationPath "$outDir/AI-Pulse-v$version-windows-x64-portable.zip" -Force
+Remove-Item "$outDir/portable" -Recurse -Force
+
+Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe" -ErrorAction SilentlyContinue | ForEach-Object {
+  Copy-Item $_.FullName "$outDir/AI-Pulse-v$version-windows-x64-setup.exe"
+}
+
+Get-ChildItem $outDir -File | ForEach-Object {
+  $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+  "$h  $($_.Name)"
+} | Set-Content "$outDir/SHA256SUMS.txt" -Encoding utf8
+
+Write-Host "==> Release artifacts ready in $outDir/:" -ForegroundColor Green
+Get-ChildItem $outDir | Format-Table Name, @{N="SizeMB";E={[Math]::Round($_.Length/1MB,2)}}

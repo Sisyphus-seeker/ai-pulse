@@ -1,0 +1,17 @@
+{
+  "name": "ai-pulse-dsh-notifier",
+  "version": "0.1.0",
+  "description": "AI Pulse desktop notification bridge for DeepSeek Harness",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": {
+      "default": "./index.js"
+    }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

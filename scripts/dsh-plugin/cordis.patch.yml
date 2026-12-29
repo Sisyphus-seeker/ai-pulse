@@ -1,0 +1,3 @@
+- insert:
+    - id: ai-pulse-notifier
+      name: ai-pulse-dsh-notifier
