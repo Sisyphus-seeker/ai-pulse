@@ -3,6 +3,7 @@ dist/
 dist-release/
 src-tauri/target/
 src-tauri/gen/
+src-tauri/resources/
 *.bak
 *.ai-pulse.bak
 .DS_Store

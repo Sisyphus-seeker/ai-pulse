@@ -6,8 +6,11 @@ Write-Host "==> 1/4 Stopping running AI Pulse..." -ForegroundColor Cyan
 Get-Process -Name "ai-pulse" -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 400
 
-Write-Host "==> 2/4 Building native hook binary (ai-pulse-hook.exe)..." -ForegroundColor Cyan
+Write-Host "==> 2/4 Building frontend & native hook binary (ai-pulse-hook.exe)..." -ForegroundColor Cyan
+npm run build
 cargo build --release --manifest-path src-tauri/Cargo.toml --bin ai-pulse-hook
+New-Item -ItemType Directory -Force -Path "src-tauri/resources" | Out-Null
+Copy-Item "src-tauri/target/release/ai-pulse-hook.exe" "src-tauri/resources/ai-pulse-hook.exe" -Force
 
 Write-Host "==> 3/4 Building Tauri NSIS Installer..." -ForegroundColor Cyan
 npx tauri build

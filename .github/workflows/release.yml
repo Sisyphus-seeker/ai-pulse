@@ -29,11 +29,17 @@ jobs:
         with:
           workspaces: "./src-tauri -> target"
 
-      - name: Install frontend dependencies
-        run: npm install --no-audit --no-fund
+      - name: Install frontend dependencies and build web assets
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
 
       - name: Build native hook binary (ai-pulse-hook.exe)
-        run: cargo build --release --manifest-path src-tauri/Cargo.toml --bin ai-pulse-hook
+        shell: pwsh
+        run: |
+          cargo build --release --manifest-path src-tauri/Cargo.toml --bin ai-pulse-hook
+          New-Item -ItemType Directory -Force -Path src-tauri/resources | Out-Null
+          Copy-Item src-tauri/target/release/ai-pulse-hook.exe src-tauri/resources/ai-pulse-hook.exe -Force
 
       - name: Build Tauri NSIS Installer
         run: npx tauri build
