@@ -11,6 +11,10 @@ npm run build
 cargo build --release --manifest-path src-tauri/Cargo.toml --bin ai-pulse-hook
 New-Item -ItemType Directory -Force -Path "src-tauri/resources" | Out-Null
 Copy-Item "src-tauri/target/release/ai-pulse-hook.exe" "src-tauri/resources/ai-pulse-hook.exe" -Force
+$hookLen = (Get-Item "src-tauri/resources/ai-pulse-hook.exe").Length
+if ($hookLen -lt 1024) {
+  throw "ai-pulse-hook.exe is invalid ($hookLen bytes); aborting release build."
+}
 
 Write-Host "==> 3/4 Building Tauri NSIS Installer..." -ForegroundColor Cyan
 npx tauri build

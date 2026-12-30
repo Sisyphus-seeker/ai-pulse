@@ -2,6 +2,7 @@ mod installers;
 
 use crate::models::IntegrationStatus;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 pub const DSH_PKG_SRC: &str = include_str!("../../../scripts/dsh-plugin/package.json");
@@ -25,6 +26,41 @@ pub fn backup_path(path: &Path) -> PathBuf {
     PathBuf::from(os)
 }
 
+fn is_valid_pe_executable(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() || meta.len() < 1024 {
+        return false;
+    }
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    let mut magic = [0u8; 2];
+    file.read_exact(&mut magic).is_ok() && &magic == b"MZ"
+}
+
+fn sync_hook_binary(src: &Path, dst: &Path) {
+    if !is_valid_pe_executable(src) {
+        return;
+    }
+    if is_valid_pe_executable(dst) {
+        if let (Ok(sm), Ok(dm)) = (fs::metadata(src), fs::metadata(dst)) {
+            if sm.len() == dm.len() && sm.modified().ok() == dm.modified().ok() {
+                return;
+            }
+        }
+    }
+    let tmp = dst.with_extension("exe.tmp");
+    if fs::copy(src, &tmp).is_ok() && is_valid_pe_executable(&tmp) {
+        if fs::rename(&tmp, dst).is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+    } else {
+        let _ = fs::remove_file(&tmp);
+    }
+}
+
 pub fn ensure_runtime_scripts() -> Result<PathBuf, String> {
     let base = dirs::config_dir()
         .ok_or_else(|| "无法定位系统配置目录".to_string())?
@@ -41,10 +77,10 @@ pub fn ensure_runtime_scripts() -> Result<PathBuf, String> {
                 dir.join("ai-pulse-hook.exe"),
                 dir.join("resources").join("ai-pulse-hook.exe"),
             ];
-            if let Some(src_hook) = candidates.into_iter().find(|p| p.exists()) {
+            if let Some(src_hook) = candidates.into_iter().find(|p| is_valid_pe_executable(p)) {
                 let bin_dir = base.join("bin");
                 let _ = fs::create_dir_all(&bin_dir);
-                let _ = fs::copy(&src_hook, bin_dir.join("ai-pulse-hook.exe"));
+                sync_hook_binary(&src_hook, &bin_dir.join("ai-pulse-hook.exe"));
             }
         }
     }
@@ -56,14 +92,20 @@ pub fn current_exe_hook_bin() -> Result<String, String> {
         .ok_or_else(|| "无法定位系统配置目录".to_string())?
         .join("ai-pulse");
     let synced = base.join("bin").join("ai-pulse-hook.exe");
-    if synced.exists() {
+    if is_valid_pe_executable(&synced) {
         return Ok(synced.to_string_lossy().replace('\\', "/"));
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let sibling = exe
         .parent()
-        .map(|p| p.join("ai-pulse-hook.exe"))
-        .filter(|p| p.exists())
+        .and_then(|p| {
+            [
+                p.join("ai-pulse-hook.exe"),
+                p.join("resources").join("ai-pulse-hook.exe"),
+            ]
+            .into_iter()
+            .find(|c| is_valid_pe_executable(c))
+        })
         .unwrap_or(exe);
     Ok(sibling.to_string_lossy().replace('\\', "/"))
 }

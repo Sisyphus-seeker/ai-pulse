@@ -71,7 +71,7 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "resources/ai-pulse-hook.exe": "ai-pulse-hook.exe"
+      "resources/ai-pulse-hook.exe": "resources/ai-pulse-hook.exe"
     },
     "windows": {
       "nsis": {
