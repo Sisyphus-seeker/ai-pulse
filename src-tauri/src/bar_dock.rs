@@ -18,10 +18,6 @@ impl BarDockController {
         Self::default()
     }
 
-    pub fn is_hidden(&self) -> bool {
-        self.is_hidden.load(Ordering::SeqCst)
-    }
-
     pub fn init_anchor(&self, win: &WebviewWindow) {
         if let Ok(pos) = win.outer_position() {
             *self.anchor.lock().unwrap() = Some((pos.x, pos.y));
