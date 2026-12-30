@@ -91,9 +91,21 @@ pub struct IncomingEvent {
     pub event: String,
     pub title: Option<String>,
     pub message: Option<String>,
+    pub full_content: Option<String>,
     pub cwd: Option<String>,
     pub pid: Option<u32>,
     pub window_hint: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatMessage {
+    pub id: String,
+    pub role: String, // "assistant" | "user" | "system"
+    pub content: String,
+    pub status: SessionStatus,
+    pub timestamp: i64,
+    #[serde(default)]
+    pub delivery_note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -104,12 +116,25 @@ pub struct SessionRecord {
     pub status: SessionStatus,
     pub title: String,
     pub message: String,
+    #[serde(default)]
+    pub messages: Vec<ChatMessage>,
     pub cwd: Option<String>,
     pub pid: Option<u32>,
     pub window_hint: Option<String>,
     pub started_at: i64,
     pub updated_at: i64,
     pub unread: bool,
+    #[serde(default)]
+    pub unread_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OutboxItem {
+    pub id: String,
+    pub tool: String,
+    pub session_id: String,
+    pub text: String,
+    pub created_at: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -160,7 +185,11 @@ impl Default for RemotePushConfig {
 }
 
 fn default_toast_corner() -> String {
-    "bottom_right".into()
+    "top_right".into()
+}
+
+fn default_popup_mode() -> String {
+    "island_only".into()
 }
 
 fn default_language() -> String {
@@ -179,6 +208,8 @@ pub struct AppSettings {
     pub enabled_tools: Vec<String>,
     #[serde(default = "default_toast_corner")]
     pub toast_corner: String,
+    #[serde(default = "default_popup_mode")]
+    pub popup_mode: String, // "island_only" | "waiting_only" | "all"
     #[serde(default)]
     pub notify_only_waiting: bool,
     #[serde(default)]
@@ -217,6 +248,7 @@ impl Default for AppSettings {
                 "custom".into(),
             ],
             toast_corner: default_toast_corner(),
+            popup_mode: default_popup_mode(),
             notify_only_waiting: false,
             bar_auto_hide: false,
             bar_edge_snap_hide: false,

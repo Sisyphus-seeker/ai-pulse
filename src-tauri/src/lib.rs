@@ -3,6 +3,7 @@ mod hook_cli;
 mod integrations;
 mod models;
 mod push;
+mod reply;
 mod server;
 mod state;
 mod tray;
@@ -88,34 +89,98 @@ fn set_bar_expanded(
     app: AppHandle,
     dock: State<'_, BarDockController>,
     expanded: bool,
-    item_count: usize,
+    _item_count: usize,
     compact: Option<bool>,
 ) {
     if dock.is_hidden() {
         return;
     }
     if let Some(win) = app.get_webview_window("bar") {
-        let scale = win
-            .current_monitor()
-            .ok()
-            .flatten()
-            .map(|m| m.scale_factor())
-            .unwrap_or(1.0);
+        let mon = win.current_monitor().ok().flatten();
+        let scale = mon.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0);
         let is_compact = compact.unwrap_or(false) && !expanded;
         let (logical_w, logical_h): (f64, f64) = if expanded {
-            let rows = item_count.clamp(1, 5) as f64;
-            (368.0, 58.0 + 44.0 + rows * 68.0)
+            (700.0, 496.0)
         } else if is_compact {
             (220.0, 24.0)
         } else {
             (368.0, 52.0)
         };
+        let phys_w = (logical_w * scale) as u32;
+        let phys_h = (logical_h * scale) as u32;
+
         dock.mark_programmatic_briefly();
-        let _ = win.set_size(PhysicalSize::new(
-            (logical_w * scale) as u32,
-            (logical_h * scale) as u32,
-        ));
+        win32::set_no_activate(&win, !expanded);
+        let _ = win.set_size(PhysicalSize::new(phys_w, phys_h));
+
+        if let (Some(m), Ok(pos)) = (mon, win.outer_position()) {
+            let work = m.work_area();
+            let wx = work.position.x;
+            let wy = work.position.y;
+            let ww = work.size.width as i32;
+            let wh = work.size.height as i32;
+            let nx = pos.x.clamp(wx, (wx + ww - phys_w as i32).max(wx));
+            let ny = pos.y.clamp(wy, (wy + wh - phys_h as i32).max(wy));
+            if nx != pos.x || ny != pos.y {
+                let _ = win.set_position(PhysicalPosition::new(nx, ny));
+            }
+        }
+        if expanded {
+            let _ = win.set_focus();
+        }
     }
+}
+
+#[tauri::command]
+fn mark_session_read(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    session_key: String,
+) -> AppSnapshot {
+    state.mark_session_read(&app, &session_key)
+}
+
+#[tauri::command]
+async fn send_reply(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    session_key: String,
+    text: String,
+    auto_enter: bool,
+) -> Result<String, String> {
+    let trimmed = text.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("发送内容不能为空".into());
+    }
+    let Some(session) = state.get_session(&session_key) else {
+        return Err("找不到对应的活跃会话".into());
+    };
+    let tool = session.tool.clone();
+    let cwd = session.cwd.clone();
+    let pid = session.pid;
+    let hint = session.window_hint.clone();
+    let text_for_paste = trimmed.clone();
+
+    let note = tauri::async_runtime::spawn_blocking(move || {
+        reply::send_via_window_paste(
+            &tool,
+            cwd.as_deref(),
+            pid,
+            hint.as_deref(),
+            &text_for_paste,
+            auto_enter,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    state.record_user_reply(&app, &session_key, &trimmed, note.clone());
+    Ok(note)
+}
+
+#[tauri::command]
+fn open_windows_notification_settings() {
+    reply::open_windows_notification_settings();
 }
 
 #[tauri::command]
@@ -270,6 +335,9 @@ pub fn run() {
             clear_session,
             clear_history,
             focus_session,
+            mark_session_read,
+            send_reply,
+            open_windows_notification_settings,
             set_bar_expanded,
             set_bar_edge_hidden,
             reset_bar_position,

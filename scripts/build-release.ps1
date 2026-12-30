@@ -7,8 +7,8 @@ Get-Process -Name "ai-pulse" -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 400
 
 Write-Host "==> 2/4 Building frontend & native hook binary (ai-pulse-hook.exe)..." -ForegroundColor Cyan
-npm run build
-cargo build --release --manifest-path src-tauri/Cargo.toml --bin ai-pulse-hook
+npm run build; if ($LASTEXITCODE -ne 0) { throw "npm run build failed" }
+cargo build --release --manifest-path src-tauri/Cargo.toml --bin ai-pulse-hook; if ($LASTEXITCODE -ne 0) { throw "cargo build ai-pulse-hook failed" }
 New-Item -ItemType Directory -Force -Path "src-tauri/resources" | Out-Null
 Copy-Item "src-tauri/target/release/ai-pulse-hook.exe" "src-tauri/resources/ai-pulse-hook.exe" -Force
 $hookLen = (Get-Item "src-tauri/resources/ai-pulse-hook.exe").Length
@@ -17,7 +17,7 @@ if ($hookLen -lt 1024) {
 }
 
 Write-Host "==> 3/4 Building Tauri NSIS Installer..." -ForegroundColor Cyan
-npx tauri build
+npx tauri build; if ($LASTEXITCODE -ne 0) { throw "npx tauri build failed" }
 
 Write-Host "==> 4/4 Packaging Portable ZIP & SHA256SUMS.txt..." -ForegroundColor Cyan
 if (Test-Path $outDir) { Remove-Item $outDir -Recurse -Force }

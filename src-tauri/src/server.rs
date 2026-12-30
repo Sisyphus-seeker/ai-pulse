@@ -1,9 +1,10 @@
 use crate::models::IncomingEvent;
 use crate::state::SharedState;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::Utc;
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 use tauri::AppHandle;
@@ -19,13 +20,23 @@ async fn health(State(ctx): State<HttpCtx>) -> Json<Value> {
     Json(json!({
         "ok": true,
         "service": "ai-pulse",
-        "version": "0.3.1",
+        "version": "0.4.0",
         "port": ctx.state.port()
     }))
 }
 
 async fn get_state(State(ctx): State<HttpCtx>) -> Json<Value> {
     Json(serde_json::to_value(ctx.state.snapshot()).unwrap_or_default())
+}
+
+#[derive(Deserialize)]
+struct OutboxQuery {
+    tool: String,
+}
+
+async fn get_outbox(State(ctx): State<HttpCtx>, Query(q): Query<OutboxQuery>) -> Json<Value> {
+    let items = ctx.state.drain_outbox(&q.tool);
+    Json(json!({ "ok": true, "items": items }))
 }
 
 async fn post_event(
@@ -82,6 +93,7 @@ pub fn spawn_server(app: AppHandle, state: SharedState) {
             .route("/api/health", get(health))
             .route("/api/event", post(post_event))
             .route("/api/state", get(get_state))
+            .route("/api/outbox", get(get_outbox))
             .layer(CorsLayer::permissive())
             .with_state(ctx);
 

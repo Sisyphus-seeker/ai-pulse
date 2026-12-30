@@ -2,6 +2,14 @@
 
 All notable changes to **AI Pulse** are documented in this file.
 
+## [0.4.0] - 2026-12-30
+
+### Added
+- **Unified Multi-AI Message Hub (Dynamic Island Drawer)**: Expanding the floating island now opens a two-pane IM-style message hub (`700×496`) showing all active AI sessions on the left and full conversation replies + reply composer on the right.
+- **Full Reply Capture**: Upgraded `ai-pulse-hook.exe` and the DeepSeek Harness plugin to capture complete AI replies (including reading Antigravity's `transcriptPath` JSONL, Codex `last_assistant_message`, and multi-chunk DSH assistant messages up to 6,000 chars) with copyable bubbles.
+- **Direct Reply Composer with Safe Clipboard Delivery**: Type a reply or click quick-reply chips directly in the Message Hub to send messages back to the target AI window (backs up and restores your clipboard automatically, with an inline "Paste only / 仅粘贴不回车" safety toggle).
+- **Anti-Overlap Notification Policy**: Defaults to `island_only` mode (aggregates into the Dynamic Island badge + chime without popping duplicate bottom-right cards over Windows native notifications), plus a one-click button to open Windows Notification Settings (`ms-settings:notifications`).
+
 ## [0.3.1] - 2026-12-30
 
 ### Added

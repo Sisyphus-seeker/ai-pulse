@@ -21,10 +21,16 @@ function resolvePort() {
   return DEFAULT_PORT;
 }
 
-function truncate(str, max = 140) {
+function truncateLine(str, max = 120) {
   if (!str || typeof str !== "string") return "";
   const clean = str.replace(/\s+/g, " ").trim();
   return clean.length > max ? clean.slice(0, max - 1) + "…" : clean;
+}
+
+function clampFull(str, max = 6000) {
+  if (!str || typeof str !== "string") return "";
+  const t = str.trim();
+  return t.length > max ? t.slice(0, max) + "\n…（内容较长，已截断）" : t;
 }
 
 function sendEvent(payload) {
@@ -48,7 +54,7 @@ function sendEvent(payload) {
 
 export function apply(ctx) {
   if (typeof ctx?.on !== "function") return;
-  const lastMessageBySession = new Map();
+  const fullMessageBySession = new Map();
 
   const offSession = ctx.on(
     "session/event",
@@ -58,21 +64,27 @@ export function apply(ctx) {
         const cwd = session?.cwd || session?.workspacePath || undefined;
         const type = String(event?.type || "");
 
-        if (type === "assistant/message" || type === "text") {
-          const text = event?.data?.text || event?.data?.content || "";
-          if (typeof text === "string" && text.trim()) {
-            lastMessageBySession.set(sessionId, truncate(text));
-          }
-          return;
-        }
-
         if (type === "turn/start") {
+          fullMessageBySession.set(sessionId, "");
           sendEvent({
             session_id: sessionId,
             event: "working",
             message: "DeepSeek Harness 正在执行任务...",
             cwd,
           });
+          return;
+        }
+
+        if (type === "assistant/message" || type === "text" || type === "text-chunks") {
+          const text = event?.data?.text || event?.data?.content || event?.data?.delta || "";
+          if (typeof text === "string" && text) {
+            if (type === "text-chunks") {
+              const prev = fullMessageBySession.get(sessionId) || "";
+              fullMessageBySession.set(sessionId, clampFull(prev + text));
+            } else if (text.trim()) {
+              fullMessageBySession.set(sessionId, clampFull(text));
+            }
+          }
           return;
         }
 
@@ -83,10 +95,12 @@ export function apply(ctx) {
               event?.data?.input?.question ||
               event?.data?.arguments?.question ||
               "DeepSeek Harness 需要你的输入或确认";
+            const full = clampFull(String(q));
             sendEvent({
               session_id: sessionId,
               event: "waiting_input",
-              message: truncate(String(q)),
+              message: truncateLine(full),
+              full_content: full,
               cwd,
             });
           }
@@ -94,10 +108,14 @@ export function apply(ctx) {
         }
 
         if (type.includes("approval") || type.includes("question")) {
+          const full = clampFull(
+            String(event?.data?.question || event?.data?.reason || "DeepSeek Harness 需要你的确认")
+          );
           sendEvent({
             session_id: sessionId,
             event: "waiting_input",
-            message: truncate(String(event?.data?.question || event?.data?.reason || "DeepSeek Harness 需要你的确认")),
+            message: truncateLine(full),
+            full_content: full,
             cwd,
           });
           return;
@@ -105,12 +123,14 @@ export function apply(ctx) {
 
         if (type === "turn/end") {
           const err = event?.data?.error;
+          const full = err
+            ? clampFull(String(err.message || err))
+            : fullMessageBySession.get(sessionId) || "DeepSeek Harness 回合已完成";
           sendEvent({
             session_id: sessionId,
             event: err ? "error" : "completed",
-            message: err
-              ? truncate(String(err.message || err))
-              : lastMessageBySession.get(sessionId) || "DeepSeek Harness 回合已完成",
+            message: truncateLine(full),
+            full_content: full,
             cwd,
           });
         }

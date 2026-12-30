@@ -156,15 +156,24 @@ mod imp {
         }
     }
 
-    pub fn mark_no_activate_toolwindow(window: &WebviewWindow) {
+    pub fn set_no_activate(window: &WebviewWindow, no_activate: bool) {
         if let Ok(hwnd_raw) = window.hwnd() {
             let hwnd = HWND(hwnd_raw.0);
             unsafe {
                 let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-                let new_ex = ex | (WS_EX_NOACTIVATE.0 as isize) | (WS_EX_TOOLWINDOW.0 as isize);
+                let flag = WS_EX_NOACTIVATE.0 as isize;
+                let new_ex = if no_activate {
+                    ex | flag | (WS_EX_TOOLWINDOW.0 as isize)
+                } else {
+                    (ex & !flag) | (WS_EX_TOOLWINDOW.0 as isize)
+                };
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new_ex);
             }
         }
+    }
+
+    pub fn mark_no_activate_toolwindow(window: &WebviewWindow) {
+        set_no_activate(window, true);
     }
 
     pub fn show_without_focus(window: &WebviewWindow) {
@@ -349,6 +358,7 @@ mod imp {
 mod imp {
     use super::*;
     pub fn apply_dark_rounded_frame(_window: &WebviewWindow) {}
+    pub fn set_no_activate(_window: &WebviewWindow, _no_activate: bool) {}
     pub fn mark_no_activate_toolwindow(_window: &WebviewWindow) {}
     pub fn show_without_focus(window: &WebviewWindow) {
         let _ = window.show();
@@ -369,7 +379,7 @@ mod imp {
 
 pub use imp::{
     apply_dark_rounded_frame, find_ancestor_window_pid, focus_tool_window, is_pid_alive,
-    is_tool_foreground, mark_no_activate_toolwindow, show_without_focus,
+    is_tool_foreground, mark_no_activate_toolwindow, set_no_activate, show_without_focus,
 };
 
 #[cfg(windows)]

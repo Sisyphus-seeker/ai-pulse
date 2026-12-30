@@ -1,4 +1,4 @@
-import { Bell, RotateCcw, Sparkles, Volume2 } from "lucide-react";
+import { Bell, ExternalLink, RotateCcw, Sparkles, Volume2 } from "lucide-react";
 import { api } from "../lib/api";
 import { playStatusChime } from "../lib/sound";
 import type { AppSettings, ToolKind } from "../types/events";
@@ -41,6 +41,53 @@ export function RulesPanel({
 
   return (
     <div className="space-y-4">
+      <div className="rounded-2xl border border-white/10 bg-slate-900/75 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-semibold text-white">
+              防通知重合策略（避免与 Windows 原生通知重叠）
+            </div>
+            <div className="mt-0.5 text-[11px] text-slate-400">
+              推荐使用「仅灵动岛收件箱」：所有回复汇入顶部灵动岛消息中心，彻底不与右下角系统通知打架。
+            </div>
+          </div>
+          <button
+            onClick={() => api.openWindowsNotificationSettings()}
+            className="flex items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] text-slate-200 hover:bg-white/10"
+          >
+            打开 Windows 通知设置 <ExternalLink className="h-3 w-3" />
+          </button>
+        </div>
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+          {[
+            {
+              id: "island_only",
+              label: "仅灵动岛收件箱（推荐 · 零重合）",
+            },
+            {
+              id: "waiting_only",
+              label: "仅「等你输入/异常」弹角落卡片",
+            },
+            {
+              id: "all",
+              label: "全部事件都弹角落卡片",
+            },
+          ].map((m) => (
+            <button
+              key={m.id}
+              onClick={() => onPatch({ popup_mode: m.id })}
+              className={`rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                settings.popup_mode === m.id
+                  ? "border-sky-400 bg-sky-500/20 text-sky-200"
+                  : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {[
           {

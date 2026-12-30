@@ -128,6 +128,7 @@ pub fn setup_tray(app: &AppHandle, state: SharedState) -> tauri::Result<()> {
                         event: "waiting_input".into(),
                         title: Some("Codex 需要你的确认".into()),
                         message: Some("准备执行数据库迁移脚本，请确认是否继续。".into()),
+                        full_content: Some("已完成 schema 变更对比，准备执行数据库迁移脚本（影响 3 张表），请确认是否继续执行。".into()),
                         cwd: Some("D:\\01_Workspace\\06_ProjectSet\\04_ai任务提醒".into()),
                         pid: None,
                         window_hint: Some("Codex".into()),

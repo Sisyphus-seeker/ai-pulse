@@ -6,6 +6,7 @@ import type {
   IncomingEvent,
   IntegrationStatus,
   RemotePushConfig,
+  SessionStatus,
   ToastAlert,
 } from "../types/events";
 
@@ -32,6 +33,12 @@ export const api = {
       windowHint: params.windowHint ?? null,
       sessionKey: params.sessionKey ?? null,
     }),
+  markSessionRead: (sessionKey: string) =>
+    invoke<AppSnapshot>("mark_session_read", { sessionKey }),
+  sendReply: (sessionKey: string, text: string, autoEnter: boolean) =>
+    invoke<string>("send_reply", { sessionKey, text, autoEnter }),
+  openWindowsNotificationSettings: () =>
+    invoke<void>("open_windows_notification_settings"),
   setBarExpanded: (expanded: boolean, itemCount: number, compact = false) =>
     invoke<void>("set_bar_expanded", { expanded, itemCount, compact }),
   setBarEdgeHidden: (hidden: boolean) =>
@@ -59,4 +66,6 @@ export const api = {
     listen<AppSnapshot>("ai-pulse:state", (ev) => cb(ev.payload)),
   onToast: (cb: (toast: ToastAlert) => void): Promise<UnlistenFn> =>
     listen<ToastAlert>("ai-pulse:toast", (ev) => cb(ev.payload)),
+  onChime: (cb: (status: SessionStatus) => void): Promise<UnlistenFn> =>
+    listen<SessionStatus>("ai-pulse:chime", (ev) => cb(ev.payload)),
 };

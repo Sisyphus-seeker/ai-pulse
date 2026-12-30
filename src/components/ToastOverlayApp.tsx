@@ -2,32 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Folder, X } from "lucide-react";
 import { api } from "../lib/api";
 import { getText, statusLabel } from "../lib/i18n";
-import { playStatusChime } from "../lib/sound";
 import type { AppSnapshot, ToastAlert } from "../types/events";
 import { folderName, formatRelativeTime, STATUS_META, ToolBadge } from "./ToolBadge";
 
 export function ToastOverlayApp() {
   const [snap, setSnap] = useState<AppSnapshot | null>(null);
-  const soundRef = useRef(true);
   const timersRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
-    api.getSnapshot().then((s) => {
-      setSnap(s);
-      soundRef.current = s.settings.sound_enabled;
-    });
-    const unState = api.onState((next) => {
-      setSnap(next);
-      soundRef.current = next.settings.sound_enabled;
-    });
-    const unToast = api.onToast((toast) => {
-      if (soundRef.current) {
-        playStatusChime(toast.status);
-      }
-    });
+    api.getSnapshot().then(setSnap).catch(() => {});
+    const unState = api.onState(setSnap);
     return () => {
       unState.then((f) => f());
-      unToast.then((f) => f());
     };
   }, []);
 

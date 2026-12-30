@@ -1,6 +1,6 @@
 use crate::win32;
 use serde_json::{json, Value};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -42,7 +42,7 @@ fn read_stdin_with_timeout(ms: u64) -> String {
     rx.recv_timeout(Duration::from_millis(ms)).unwrap_or_default()
 }
 
-fn truncate(s: &str, max_chars: usize) -> String {
+fn truncate_single_line(s: &str, max_chars: usize) -> String {
     let clean: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
     let count = clean.chars().count();
     if count <= max_chars {
@@ -50,6 +50,17 @@ fn truncate(s: &str, max_chars: usize) -> String {
     } else {
         let mut out: String = clean.chars().take(max_chars.saturating_sub(1)).collect();
         out.push('…');
+        out
+    }
+}
+
+fn clamp_full_text(s: &str, max_chars: usize) -> String {
+    let trimmed = s.trim();
+    if trimmed.chars().count() <= max_chars {
+        trimmed.to_string()
+    } else {
+        let mut out: String = trimmed.chars().take(max_chars).collect();
+        out.push_str("\n…（内容较长，已截断）");
         out
     }
 }
@@ -63,6 +74,106 @@ fn str_field<'a>(v: &'a Value, keys: &[&str]) -> Option<&'a str> {
         }
     }
     None
+}
+
+fn extract_text_from_val(v: &Value) -> Option<String> {
+    if let Some(s) = v.as_str() {
+        let t = s.trim();
+        if !t.is_empty() {
+            return Some(t.to_string());
+        }
+    }
+    if let Some(arr) = v.as_array() {
+        let parts: Vec<String> = arr
+            .iter()
+            .filter_map(|item| {
+                item.get("text")
+                    .and_then(|x| x.as_str())
+                    .or_else(|| item.as_str())
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+            })
+            .collect();
+        if !parts.is_empty() {
+            return Some(parts.join("\n"));
+        }
+    }
+    None
+}
+
+fn read_last_assistant_from_jsonl(path: &str) -> Option<String> {
+    let mut f = std::fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    let tail_size: u64 = 96 * 1024;
+    if len > tail_size {
+        let _ = f.seek(SeekFrom::End(-(tail_size as i64)));
+    }
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf).ok()?;
+    let text = String::from_utf8_lossy(&buf);
+
+    for line in text.lines().rev() {
+        let trimmed = line.trim();
+        if !trimmed.starts_with('{') {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(trimmed) else {
+            continue;
+        };
+        let role = v
+            .get("role")
+            .or_else(|| v.pointer("/message/role"))
+            .or_else(|| v.get("type"))
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_lowercase();
+
+        let is_assistant = role.contains("assistant")
+            || role.contains("model")
+            || role.contains("planner")
+            || v.get("plannerResponse").is_some();
+        if !is_assistant {
+            continue;
+        }
+
+        let candidates = [
+            v.pointer("/plannerResponse/response"),
+            v.pointer("/plannerResponse/modifiedResponse"),
+            v.pointer("/message/content"),
+            v.get("content"),
+            v.get("text"),
+            v.get("response"),
+            v.pointer("/parts"),
+        ];
+        for cand in candidates.into_iter().flatten() {
+            if let Some(found) = extract_text_from_val(cand) {
+                return Some(clamp_full_text(&found, 6000));
+            }
+        }
+    }
+    None
+}
+
+fn format_antigravity_questions(raw: &Value) -> Option<String> {
+    let qs = raw.pointer("/toolCall/args/questions")?.as_array()?;
+    let mut lines = Vec::new();
+    for (idx, q) in qs.iter().enumerate() {
+        if let Some(title) = q.get("question").and_then(|x| x.as_str()) {
+            lines.push(format!("{}. {}", idx + 1, title.trim()));
+        }
+        if let Some(opts) = q.get("options").and_then(|x| x.as_array()) {
+            for opt in opts {
+                if let Some(s) = opt.as_str() {
+                    lines.push(format!("   - {}", s.trim()));
+                }
+            }
+        }
+    }
+    if lines.is_empty() {
+        None
+    } else {
+        Some(lines.join("\n"))
+    }
 }
 
 fn build_payload(tool: &str, raw: &Value, fallback_ev: &str) -> Option<Value> {
@@ -80,7 +191,6 @@ fn build_payload(tool: &str, raw: &Value, fallback_ev: &str) -> Option<Value> {
 
     let session_id = str_field(raw, &["conversationId", "session_id", "sessionId", "thread_id"])
         .unwrap_or("default");
-
     let host_pid = win32::find_ancestor_window_pid();
 
     if tool == "antigravity" {
@@ -91,22 +201,20 @@ fn build_payload(tool: &str, raw: &Value, fallback_ev: &str) -> Option<Value> {
         }
         if hook_name == "PreToolUse" {
             let tname = raw
-                .get("toolCall")
-                .and_then(|t| t.get("name"))
+                .pointer("/toolCall/name")
                 .and_then(|x| x.as_str())
                 .unwrap_or("");
             if !tname.to_lowercase().contains("question") {
                 return None;
             }
-            let q = raw
-                .pointer("/toolCall/args/questions/0/question")
-                .and_then(|x| x.as_str())
-                .unwrap_or("需要你回答问题以继续");
+            let full = format_antigravity_questions(raw)
+                .unwrap_or_else(|| "需要你回答问题以继续".into());
             return Some(json!({
                 "tool": "antigravity",
                 "session_id": session_id,
                 "event": "waiting_input",
-                "message": truncate(q, 140),
+                "message": truncate_single_line(&full, 120),
+                "full_content": clamp_full_text(&full, 6000),
                 "cwd": cwd,
                 "pid": host_pid,
                 "window_hint": "Antigravity"
@@ -119,14 +227,20 @@ fn build_payload(tool: &str, raw: &Value, fallback_ev: &str) -> Option<Value> {
             }
             let err = str_field(raw, &["error"]);
             let is_err = err.is_some() || reason == "ERROR";
-            let msg = err
-                .or_else(|| str_field(raw, &["lastUserInput"]))
-                .unwrap_or("Antigravity 会话已完成");
+            let full = err
+                .map(|s| clamp_full_text(s, 6000))
+                .or_else(|| {
+                    str_field(raw, &["transcriptPath", "transcript_path"])
+                        .and_then(read_last_assistant_from_jsonl)
+                })
+                .or_else(|| str_field(raw, &["lastUserInput"]).map(|s| format!("已完成任务：{s}")))
+                .unwrap_or_else(|| "Antigravity 会话已完成".into());
             return Some(json!({
                 "tool": "antigravity",
                 "session_id": session_id,
                 "event": if is_err { "error" } else { "completed" },
-                "message": truncate(msg, 140),
+                "message": truncate_single_line(&full, 120),
+                "full_content": full,
                 "cwd": cwd,
                 "pid": host_pid,
                 "window_hint": "Antigravity"
@@ -137,7 +251,7 @@ fn build_payload(tool: &str, raw: &Value, fallback_ev: &str) -> Option<Value> {
             "tool": "antigravity",
             "session_id": session_id,
             "event": "working",
-            "message": truncate(msg, 140),
+            "message": truncate_single_line(msg, 120),
             "cwd": cwd,
             "pid": host_pid,
             "window_hint": "Antigravity"
@@ -157,15 +271,24 @@ fn build_payload(tool: &str, raw: &Value, fallback_ev: &str) -> Option<Value> {
         "working"
     };
 
-    let msg = str_field(
+    let raw_full = str_field(
         raw,
         &["last_assistant_message", "message", "error", "prompt", "tool_name", "notification_type"],
     )
-    .unwrap_or(match event {
-        "waiting_input" => "等待你的输入或权限确认",
-        "completed" => "当前回合任务已完成",
-        "error" => "任务执行出现异常",
-        _ => "正在处理任务...",
+    .map(|s| clamp_full_text(s, 6000))
+    .or_else(|| {
+        if event == "completed" {
+            str_field(raw, &["transcript_path", "transcriptPath"])
+                .and_then(read_last_assistant_from_jsonl)
+        } else {
+            None
+        }
+    })
+    .unwrap_or_else(|| match event {
+        "waiting_input" => "等待你的输入或权限确认".into(),
+        "completed" => "当前回合任务已完成".into(),
+        "error" => "任务执行出现异常".into(),
+        _ => "正在处理任务...".into(),
     });
 
     let hint = match tool {
@@ -182,7 +305,8 @@ fn build_payload(tool: &str, raw: &Value, fallback_ev: &str) -> Option<Value> {
         "tool": tool,
         "session_id": session_id,
         "event": event,
-        "message": truncate(msg, 140),
+        "message": truncate_single_line(&raw_full, 120),
+        "full_content": raw_full,
         "cwd": cwd,
         "pid": host_pid,
         "window_hint": hint

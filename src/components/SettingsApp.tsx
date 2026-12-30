@@ -101,7 +101,7 @@ export function SettingsApp() {
           </div>
           <div data-tauri-drag-region className="min-w-0">
             <div data-tauri-drag-region className="flex items-center gap-2">
-              <h1 className="text-sm font-semibold tracking-tight text-white">AI Pulse v0.3.1</h1>
+              <h1 className="text-sm font-semibold tracking-tight text-white">AI Pulse v0.4.0</h1>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
                   online

@@ -1,6 +1,6 @@
 [package]
 name = "ai-pulse"
-version = "0.3.1"
+version = "0.4.0"
 description = "Unified Windows desktop status bar, alert cards, and tray monitor for multiple AI coding tools"
 authors = ["AI Pulse"]
 edition = "2021"
@@ -39,6 +39,9 @@ windows = { version = "0.58", features = [
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
   "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
   "Win32_System_Threading",
   "Win32_System_Diagnostics_ToolHelp"
 ] }

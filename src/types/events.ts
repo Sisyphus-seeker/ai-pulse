@@ -11,6 +11,15 @@ export type ToolKind =
 
 export type SessionStatus = "working" | "waiting_input" | "completed" | "error" | "idle";
 
+export interface ChatMessage {
+  id: string;
+  role: "assistant" | "user" | "system" | string;
+  content: string;
+  status: SessionStatus;
+  timestamp: number;
+  delivery_note?: string | null;
+}
+
 export interface SessionRecord {
   key: string;
   tool: ToolKind;
@@ -18,12 +27,14 @@ export interface SessionRecord {
   status: SessionStatus;
   title: string;
   message: string;
+  messages: ChatMessage[];
   cwd?: string | null;
   pid?: number | null;
   window_hint?: string | null;
   started_at: number;
   updated_at: number;
   unread: boolean;
+  unread_count: number;
 }
 
 export interface ToastAlert {
@@ -68,6 +79,7 @@ export interface AppSettings {
   bar_visible: boolean;
   enabled_tools: string[];
   toast_corner: "bottom_right" | "top_right" | "bottom_left" | string;
+  popup_mode: "island_only" | "waiting_only" | "all" | string;
   notify_only_waiting: boolean;
   bar_auto_hide: boolean;
   bar_edge_snap_hide: boolean;

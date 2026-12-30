@@ -1,6 +1,6 @@
 use crate::models::{
-    AppSettings, AppSnapshot, EventLogItem, IncomingEvent, SessionRecord, SessionStatus,
-    ToastAlert, ToolKind,
+    AppSettings, AppSnapshot, ChatMessage, EventLogItem, IncomingEvent, OutboxItem, SessionRecord,
+    SessionStatus, ToastAlert, ToolKind,
 };
 use crate::tray::update_tray_status;
 use crate::win32::{is_tool_foreground, show_without_focus};
@@ -17,6 +17,7 @@ struct InnerState {
     sessions: HashMap<String, SessionRecord>,
     toasts: Vec<ToastAlert>,
     history: Vec<EventLogItem>,
+    outbox: Vec<OutboxItem>,
     settings: AppSettings,
     active_port: u16,
     server_online: bool,
@@ -173,7 +174,12 @@ impl SharedState {
             SessionStatus::Idle => "会话空闲".into(),
         });
 
-        let (snap, new_toast, push_task) = {
+        let full_body = ev
+            .full_content
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| message.clone());
+
+        let (snap, new_toast, should_chime, push_task) = {
             let mut guard = self.inner.lock().unwrap();
             if !guard
                 .settings
@@ -184,7 +190,8 @@ impl SharedState {
                 return build_snapshot(&guard);
             }
 
-            let prev_started = guard.sessions.get(&key).map(|s| s.started_at);
+            let prev = guard.sessions.get(&key).cloned();
+            let prev_started = prev.as_ref().map(|s| s.started_at);
             let started_at = if status == SessionStatus::Working {
                 now
             } else {
@@ -197,6 +204,35 @@ impl SharedState {
                 SessionStatus::WaitingInput | SessionStatus::Completed | SessionStatus::Error
             );
 
+            let mut messages = prev.as_ref().map(|s| s.messages.clone()).unwrap_or_default();
+            if is_alert_status {
+                let duplicate = messages
+                    .last()
+                    .map(|m| m.role == "assistant" && m.content == full_body && (now - m.timestamp).abs() < 2000)
+                    .unwrap_or(false);
+                if !duplicate {
+                    messages.push(ChatMessage {
+                        id: Uuid::new_v4().to_string(),
+                        role: "assistant".into(),
+                        content: full_body.clone(),
+                        status: status.clone(),
+                        timestamp: now,
+                        delivery_note: None,
+                    });
+                    if messages.len() > 40 {
+                        let drop_n = messages.len() - 40;
+                        messages.drain(0..drop_n);
+                    }
+                }
+            }
+
+            let prev_unread_count = prev.as_ref().map(|s| s.unread_count).unwrap_or(0);
+            let unread_count = if is_alert_status {
+                prev_unread_count.saturating_add(1)
+            } else {
+                prev_unread_count
+            };
+
             let record = SessionRecord {
                 key: key.clone(),
                 tool: tool.clone(),
@@ -204,12 +240,17 @@ impl SharedState {
                 status: status.clone(),
                 title: title.clone(),
                 message: message.clone(),
-                cwd: ev.cwd.clone(),
-                pid: ev.pid,
-                window_hint: ev.window_hint.clone(),
+                messages,
+                cwd: ev.cwd.clone().or_else(|| prev.as_ref().and_then(|s| s.cwd.clone())),
+                pid: ev.pid.or_else(|| prev.as_ref().and_then(|s| s.pid)),
+                window_hint: ev
+                    .window_hint
+                    .clone()
+                    .or_else(|| prev.as_ref().and_then(|s| s.window_hint.clone())),
                 started_at,
                 updated_at: now,
-                unread: is_alert_status,
+                unread: is_alert_status || prev.as_ref().map(|s| s.unread).unwrap_or(false),
+                unread_count,
             };
             guard.sessions.insert(key.clone(), record);
 
@@ -239,7 +280,15 @@ impl SharedState {
                 || urgent
                 || !is_tool_foreground(&tool, ev.cwd.as_deref(), ev.pid, ev.window_hint.as_deref());
 
-            if is_alert_status && allowed_by_mode && !guard.settings.dnd && duration_ok && focus_ok {
+            let popup_allowed = match guard.settings.popup_mode.as_str() {
+                "all" => true,
+                "waiting_only" => urgent,
+                _ => false, // "island_only" avoids overlapping Windows native bottom-right toasts
+            };
+
+            let alert_active = is_alert_status && allowed_by_mode && !guard.settings.dnd && duration_ok && focus_ok;
+
+            if alert_active && popup_allowed {
                 let toast = ToastAlert {
                     id: Uuid::new_v4().to_string(),
                     session_key: key.clone(),
@@ -269,15 +318,24 @@ impl SharedState {
                 && !rp.endpoint.trim().is_empty()
                 && (!rp.only_waiting || urgent);
             let push_job = if push_eligible {
-                Some((rp, key.clone(), now, status.clone(), title, message))
+                Some((rp, key.clone(), now, status.clone(), title, full_body))
             } else {
                 None
             };
 
-            (build_snapshot(&guard), created_toast, push_job)
+            let chime = if alert_active && guard.settings.sound_enabled {
+                Some(status.clone())
+            } else {
+                None
+            };
+
+            (build_snapshot(&guard), created_toast, chime, push_job)
         };
 
         self.broadcast(app, &snap);
+        if let Some(st) = should_chime {
+            let _ = app.emit("ai-pulse:chime", &st);
+        }
         if let Some(toast) = new_toast {
             let _ = app.emit("ai-pulse:toast", &toast);
             if let Some(win) = app.get_webview_window("toast") {
@@ -372,11 +430,73 @@ impl SharedState {
         snap
     }
 
+    pub fn get_session(&self, session_key: &str) -> Option<SessionRecord> {
+        self.inner.lock().unwrap().sessions.get(session_key).cloned()
+    }
+
+    pub fn record_user_reply(
+        &self,
+        app: &AppHandle,
+        session_key: &str,
+        text: &str,
+        delivery_note: String,
+    ) -> AppSnapshot {
+        let now = Utc::now().timestamp_millis();
+        let snap = {
+            let mut guard = self.inner.lock().unwrap();
+            if let Some(s) = guard.sessions.get_mut(session_key) {
+                s.messages.push(ChatMessage {
+                    id: Uuid::new_v4().to_string(),
+                    role: "user".into(),
+                    content: text.to_string(),
+                    status: SessionStatus::Working,
+                    timestamp: now,
+                    delivery_note: Some(delivery_note),
+                });
+                if s.messages.len() > 40 {
+                    let drop_n = s.messages.len() - 40;
+                    s.messages.drain(0..drop_n);
+                }
+                s.unread = false;
+                s.unread_count = 0;
+                s.status = SessionStatus::Working;
+                s.started_at = now;
+                s.updated_at = now;
+                s.message = format!("已发送：{}", text.lines().next().unwrap_or(text));
+            }
+            guard.toasts.retain(|t| t.session_key != session_key);
+            build_snapshot(&guard)
+        };
+        if snap.toasts.is_empty() {
+            if let Some(win) = app.get_webview_window("toast") {
+                let _ = win.hide();
+            }
+        }
+        self.broadcast(app, &snap);
+        snap
+    }
+
+    pub fn drain_outbox(&self, tool: &str) -> Vec<OutboxItem> {
+        let mut guard = self.inner.lock().unwrap();
+        let mut matched = Vec::new();
+        let mut rest = Vec::new();
+        for item in guard.outbox.drain(..) {
+            if item.tool == tool {
+                matched.push(item);
+            } else {
+                rest.push(item);
+            }
+        }
+        guard.outbox = rest;
+        matched
+    }
+
     pub fn mark_session_read(&self, app: &AppHandle, session_key: &str) -> AppSnapshot {
         let snap = {
             let mut guard = self.inner.lock().unwrap();
             if let Some(s) = guard.sessions.get_mut(session_key) {
                 s.unread = false;
+                s.unread_count = 0;
                 if matches!(s.status, SessionStatus::Completed | SessionStatus::WaitingInput) {
                     s.status = SessionStatus::Idle;
                 }
