@@ -1,6 +1,6 @@
 [package]
 name = "ai-pulse"
-version = "0.3.0"
+version = "0.3.1"
 description = "Unified Windows desktop status bar, alert cards, and tray monitor for multiple AI coding tools"
 authors = ["AI Pulse"]
 edition = "2021"

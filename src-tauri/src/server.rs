@@ -19,7 +19,7 @@ async fn health(State(ctx): State<HttpCtx>) -> Json<Value> {
     Json(json!({
         "ok": true,
         "service": "ai-pulse",
-        "version": "0.3.0",
+        "version": "0.3.1",
         "port": ctx.state.port()
     }))
 }

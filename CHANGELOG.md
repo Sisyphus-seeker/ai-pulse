@@ -2,6 +2,15 @@
 
 All notable changes to **AI Pulse** are documented in this file.
 
+## [0.3.1] - 2026-12-30
+
+### Added
+- **Floating Island Edge-Snap Auto-Hide**: Optional setting to snap the floating bar to top/left/right screen edges (multi-monitor & DPI aware) and collapse into a slim live-status edge beacon when idle, automatically revealing on hover or urgent (`waiting_input` / `error`) alerts.
+
+### Fixed
+- **Hook Binary Packaging Integrity**: Mapped `bundle.resources` to `resources/ai-pulse-hook.exe` so the clean-checkout placeholder never overwrites Cargo's compiled `target/<profile>/ai-pulse-hook.exe`.
+- **PE Executable Validation & Atomic Sync**: Verified PE `MZ` header and minimum file size (`>= 1024B`) before syncing `ai-pulse-hook.exe` to `%APPDATA%/ai-pulse/bin/`, with release build assertions in CI and local build scripts.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added
