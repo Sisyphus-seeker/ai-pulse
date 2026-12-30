@@ -8,6 +8,8 @@ pub struct BarDockController {
     programmatic: Arc<AtomicBool>,
     move_seq: Arc<AtomicU64>,
     is_hidden: Arc<AtomicBool>,
+    is_compact: Arc<AtomicBool>,
+    is_expanded: Arc<AtomicBool>,
     anchor: Arc<Mutex<Option<(i32, i32)>>>,
 }
 
@@ -26,6 +28,62 @@ impl BarDockController {
         }
     }
 
+    pub fn get_anchor(&self, win: &WebviewWindow) -> (i32, i32) {
+        self.anchor.lock().unwrap().unwrap_or_else(|| {
+            let p = win.outer_position().unwrap_or(PhysicalPosition::new(0, 0));
+            (p.x, p.y)
+        })
+    }
+
+    pub fn apply_layout(&self, win: &WebviewWindow, expanded: bool, compact: bool) {
+        if self.is_hidden.load(Ordering::SeqCst) {
+            return;
+        }
+        let mon = win.current_monitor().ok().flatten();
+        let scale = mon.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0);
+        let is_compact = compact && !expanded;
+
+        self.is_expanded.store(expanded, Ordering::SeqCst);
+        self.is_compact.store(is_compact, Ordering::SeqCst);
+
+        let full_w = (368.0 * scale) as i32;
+        let (logical_w, logical_h): (f64, f64) = if expanded {
+            (700.0, 496.0)
+        } else if is_compact {
+            (220.0, 24.0)
+        } else {
+            (368.0, 52.0)
+        };
+        let phys_w = (logical_w * scale) as u32;
+        let phys_h = (logical_h * scale) as u32;
+
+        let (ax, ay) = self.get_anchor(win);
+        let desired_x = ax + (full_w - phys_w as i32) / 2;
+        let desired_y = ay;
+
+        let (target_x, target_y) = if let Some(m) = mon {
+            let work = m.work_area();
+            let wx = work.position.x;
+            let wy = work.position.y;
+            let ww = work.size.width as i32;
+            let wh = work.size.height as i32;
+            (
+                desired_x.clamp(wx, (wx + ww - phys_w as i32).max(wx)),
+                desired_y.clamp(wy, (wy + wh - phys_h as i32).max(wy)),
+            )
+        } else {
+            (desired_x, desired_y)
+        };
+
+        self.mark_programmatic_briefly();
+        crate::win32::set_no_activate(win, !expanded);
+        let _ = win.set_size(PhysicalSize::new(phys_w, phys_h));
+        let _ = win.set_position(PhysicalPosition::new(target_x, target_y));
+        if expanded {
+            let _ = win.set_focus();
+        }
+    }
+
     pub fn mark_programmatic_briefly(&self) {
         self.programmatic.store(true, Ordering::SeqCst);
         let flag = self.programmatic.clone();
@@ -39,8 +97,22 @@ impl BarDockController {
         if self.programmatic.load(Ordering::SeqCst) || self.is_hidden.load(Ordering::SeqCst) {
             return;
         }
-        *self.anchor.lock().unwrap() = Some((pos.x, pos.y));
-        state.save_bar_position(pos.x, pos.y);
+        let scale = app
+            .get_webview_window("bar")
+            .and_then(|w| w.current_monitor().ok().flatten())
+            .map(|m| m.scale_factor())
+            .unwrap_or(1.0);
+        let offset_x = if self.is_expanded.load(Ordering::SeqCst) {
+            ((368.0 - 700.0) / 2.0 * scale) as i32
+        } else if self.is_compact.load(Ordering::SeqCst) {
+            ((368.0 - 220.0) / 2.0 * scale) as i32
+        } else {
+            0
+        };
+        let norm_x = pos.x - offset_x;
+        let norm_y = pos.y;
+        *self.anchor.lock().unwrap() = Some((norm_x, norm_y));
+        state.save_bar_position(norm_x, norm_y);
 
         let seq = self.move_seq.fetch_add(1, Ordering::SeqCst) + 1;
         let ctrl = self.clone();
@@ -154,6 +226,8 @@ impl BarDockController {
                 _ => {}
             }
         } else {
+            self.is_compact.store(false, Ordering::SeqCst);
+            self.is_expanded.store(false, Ordering::SeqCst);
             let full_w = (368.0 * scale) as u32;
             let full_h = (52.0 * scale) as u32;
             let (rx, ry) = match edge.as_str() {

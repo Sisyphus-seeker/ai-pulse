@@ -32,8 +32,8 @@ export function FloatingBarApp() {
   const snappedEdge = snap?.snapped_edge ?? "none";
   const isUrgent = overall === "waiting_input" || overall === "error";
 
-  const shouldEdgeHide =
-    edgeSnapEnabled && snappedEdge !== "none" && !hovered && !expanded && !isUrgent;
+  const isEdgeDocked = edgeSnapEnabled && snappedEdge !== "none";
+  const shouldEdgeHide = isEdgeDocked && !hovered && !expanded && !isUrgent;
 
   useEffect(() => {
     if (hideTimerRef.current) {
@@ -57,7 +57,7 @@ export function FloatingBarApp() {
     };
   }, [shouldEdgeHide, edgeHidden]);
 
-  const isCompact = !edgeHidden && autoHide && !expanded && !hovered && !isUrgent;
+  const isCompact = !isEdgeDocked && !edgeHidden && autoHide && !expanded && !hovered && !isUrgent;
 
   useEffect(() => {
     if (!edgeHidden) {

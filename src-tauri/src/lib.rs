@@ -15,7 +15,7 @@ use models::{
     ToolKind,
 };
 use state::{position_toast_window, spawn_reaper, SharedState};
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, State, WindowEvent};
+use tauri::{AppHandle, Manager, PhysicalPosition, State, WindowEvent};
 
 pub fn run_hook_mode(args: &[String]) {
     hook_cli::run_hook_cli(args);
@@ -92,42 +92,8 @@ fn set_bar_expanded(
     _item_count: usize,
     compact: Option<bool>,
 ) {
-    if dock.is_hidden() {
-        return;
-    }
     if let Some(win) = app.get_webview_window("bar") {
-        let mon = win.current_monitor().ok().flatten();
-        let scale = mon.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0);
-        let is_compact = compact.unwrap_or(false) && !expanded;
-        let (logical_w, logical_h): (f64, f64) = if expanded {
-            (700.0, 496.0)
-        } else if is_compact {
-            (220.0, 24.0)
-        } else {
-            (368.0, 52.0)
-        };
-        let phys_w = (logical_w * scale) as u32;
-        let phys_h = (logical_h * scale) as u32;
-
-        dock.mark_programmatic_briefly();
-        win32::set_no_activate(&win, !expanded);
-        let _ = win.set_size(PhysicalSize::new(phys_w, phys_h));
-
-        if let (Some(m), Ok(pos)) = (mon, win.outer_position()) {
-            let work = m.work_area();
-            let wx = work.position.x;
-            let wy = work.position.y;
-            let ww = work.size.width as i32;
-            let wh = work.size.height as i32;
-            let nx = pos.x.clamp(wx, (wx + ww - phys_w as i32).max(wx));
-            let ny = pos.y.clamp(wy, (wy + wh - phys_h as i32).max(wy));
-            if nx != pos.x || ny != pos.y {
-                let _ = win.set_position(PhysicalPosition::new(nx, ny));
-            }
-        }
-        if expanded {
-            let _ = win.set_focus();
-        }
+        dock.apply_layout(&win, expanded, compact.unwrap_or(false));
     }
 }
 
